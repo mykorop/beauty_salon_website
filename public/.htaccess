@@ -1,0 +1,35 @@
+# bookme.md on Hetzner Webhosting (Apache), in public_html. Copied into dist/ by every build.
+# What these settings must give: docs/deployment.md «Hosting settings to verify».
+# How to upload and check: .claude/skills/hetzner-deploy/SKILL.md.
+ErrorDocument 404 /404.html
+
+AddType font/woff2 .woff2
+AddType application/manifest+json .webmanifest
+AddType image/svg+xml .svg
+
+# The admin panels are Hetzner subdomains whose folders sit inside this public_html
+# (public_html/admin, public_html/admin-dev). Serve them only on their own hosts,
+# never as bookme.md/admin or bookme.md/admin-dev.
+<If "%{HTTP_HOST} !~ /^admin(-dev)?\.bookme\.md$/i && %{REQUEST_URI} =~ m#^/admin(-dev)?(/|$)#">
+  Require all denied
+</If>
+
+RewriteEngine On
+# One Let's Encrypt certificate covers bookme.md and www.bookme.md. The konsoleH switch
+# (bookme.md › SSL/HTTPS › HTTPS redirect) already sends http to https before these rules;
+# the second rule keeps that if the switch is ever turned off. The rules reach the website
+# only: the admin folders have their own .htaccess with their own RewriteEngine.
+RewriteCond %{HTTP_HOST} ^www\.bookme\.md$ [NC]
+RewriteRule ^ https://bookme.md%{REQUEST_URI} [L,R=301]
+RewriteCond %{HTTPS} off
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml application/xml application/javascript text/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
+
+# Pages, robots, sitemap, manifest and unversioned images: always revalidate.
+<IfModule mod_headers.c>
+  Header set Cache-Control "no-cache"
+</IfModule>

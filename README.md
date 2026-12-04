@@ -55,6 +55,11 @@ files and direct `.html` URLs. Configure the host's error document as `404.html`
 with HTTP status **404** for unknown URLs. No Node server or SPA fallback is needed
 in production. See the [SEO guide and future production checks](docs/seo.md).
 
+bookme.md runs on Hetzner Webhosting (Apache). `public/.htaccess` and
+`public/_astro/.htaccess` carry its settings into every build: the 404 page,
+redirects, compression and caching. Upload steps and checks:
+[the Hetzner hosting skill](.claude/skills/hetzner-deploy/SKILL.md).
+
 | Page | Romanian | Russian | English |
 | --- | --- | --- | --- |
 | Home | `/` or `/index.html` | `/ru/` or `/ru/index.html` | `/en/` or `/en/index.html` |
