@@ -7,8 +7,91 @@ on:
 permissions:
   contents: read
 
+# The checks run as parallel jobs. In one job they took over 30 minutes, because the
+# Playwright suite alone needs about 27 minutes across six browser projects with two
+# workers, so every run was cancelled before Lighthouse and packaging. Each job installs
+# and builds on its own. The `website` job at the end is the single check that says
+# whether all of them passed.
 jobs:
-  website:
+  build:
+    name: build and package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: npm run package:site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bookme-static-site
+          path: artifacts/bookme-website.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  test:
+    name: test (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    # WebKit is the slowest: about 13 minutes for both of its projects in December 2026.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run build
+      - run: npm test -- --project=${{ matrix.browser }} --project=${{ matrix.browser }}-mobile-no-js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-reports-${{ matrix.browser }}
+          path: |
+            reports/
+            playwright-report/
+            test-results/
+          include-hidden-files: true
+          retention-days: 14
+
+  consent:
+    name: consent
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      # Both scripts build their own fixture site in dist-consent-test/.
+      - run: npm run test:consent
+      - run: npm run test:consent-incomplete
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-reports-consent
+          path: |
+            reports/
+            playwright-report/
+            test-results/
+          include-hidden-files: true
+          retention-days: 14
+
+  lighthouse:
+    name: lighthouse
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -18,28 +101,26 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
-      - run: npm run check
+      # lighthouserc.cjs runs Lighthouse in Playwright's Chromium.
+      - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: npm test
-      - run: npm run test:consent
-      - run: npm run test:consent-incomplete
       - run: npm run test:lighthouse
-      - run: npm run package:site
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: quality-reports
+          name: quality-reports-lighthouse
           path: |
             reports/
-            playwright-report/
-            test-results/
             .lighthouseci/
           include-hidden-files: true
           retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bookme-static-site
-          path: artifacts/bookme-website.tar.gz
-          if-no-files-found: error
-          retention-days: 14
+
+  website:
+    name: website
+    if: always()
+    needs: [build, test, consent, lighthouse]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every check passed
+        run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false
