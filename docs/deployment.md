@@ -17,6 +17,24 @@ acceptance checks](cookie-consent.md#hosting-boundary-and-publication-condition)
 Local build checks cannot verify host-injected analytics. Publish only `dist/`;
 `dist-consent-test/` contains browser-test fixtures and is never a release artifact.
 
+## Hosting: Hetzner Webhosting
+
+Since 2026-12-04 bookme.md is served by Hetzner Webhosting (Apache; konsoleH product
+«BOOKME HOSTING», server `www33.your-server.de`) from `public_html`. Upload the
+extracted artifact there over SFTP, the fingerprinted `_astro/` files first; the steps,
+the access and the checks are in [the Hetzner hosting skill](../.claude/skills/hetzner-deploy/SKILL.md).
+
+- The admin panels live inside the same folder, in `public_html/admin` and
+  `public_html/admin-dev`. A website upload never deletes or overwrites them.
+- `public/.htaccess` and `public/_astro/.htaccess` come with every build and give the
+  settings below on that host: the 404 status, MIME types, compression, caching, the
+  http and www redirects, and no access to the admin folders as `bookme.md/admin`.
+- SFTP uploads add and overwrite but never delete. A page or file removed from the
+  site has to be deleted on the server by hand.
+- The Let's Encrypt certificate (bookme.md and www.bookme.md) and the HTTPS redirect
+  switch are in konsoleH › bookme.md › SSL/HTTPS; only the customer's main login can
+  change them.
+
 ## Hosting settings to verify
 
 - HTTPS: valid certificate for the public host, no mixed content, HTTP redirected
